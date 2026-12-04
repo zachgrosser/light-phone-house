@@ -17,10 +17,12 @@ import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.textentry.LightTextEditResult
 import com.thelightphone.sdk.ui.LightScrollView
 import com.thelightphone.sdk.ui.LightText
+import com.thelightphone.sdk.ui.LightTextField
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightTopBar
 import com.thelightphone.sdk.ui.LightTopBarCenter
 import com.thelightphone.sdk.ui.gridUnitsAsDp
+import com.thelightphone.sdk.ui.lightClickable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -201,21 +203,24 @@ internal fun SettingsContent(
                 state.checking -> StatusLine("Checking…")
                 state.status != null -> StatusLine(state.status)
             }
-            ListHeading("Home Assistant")
-            ListRow(title = "Address", detail = state.address ?: "Not set", onClick = onEditAddress)
-            ListRow(
-                title = "Scan access token",
-                detail = if (state.hasToken) "Saved. Scan a QR code to replace it" else "From a QR code",
-                onClick = onScanToken,
+            LightTextField(
+                label = "Address",
+                value = state.address.orEmpty(),
+                placeholder = "homeassistant.local",
+                onClick = onEditAddress,
+                modifier = Modifier.padding(end = unit),
             )
-            ListRow(title = "Type access token", onClick = onTypeToken)
+            LightTextField(
+                label = "Access token",
+                value = if (state.hasToken) "••••••••••••" else "",
+                placeholder = "Not set",
+                onClick = onTypeToken,
+                modifier = Modifier.padding(end = unit, bottom = unit * 0.5f),
+            )
+            ActionRow("Scan token from a QR code", onScanToken)
             if (state.address != null || state.hasToken) {
-                ListRow(title = "Check connection", onClick = onCheck)
-                ListRow(
-                    title = if (state.confirmForget) "Tap again to forget" else "Forget this Home Assistant",
-                    detail = "Removes the address, token and shortcuts from this phone",
-                    onClick = onForget,
-                )
+                ActionRow("Check connection", onCheck)
+                ActionRow(if (state.confirmForget) "Tap again to forget everything" else "Forget this Home Assistant", onForget)
             }
             ListHeading("Access tokens")
             Note(
@@ -223,10 +228,22 @@ internal fun SettingsContent(
                     "It's only shown once, so copy it.\n\n" +
                     "Scanning a QR code is easiest. Make the code on your own computer, not a website.",
             )
-            ListRow(title = "About House", onClick = onAbout)
+            ActionRow("About House", onAbout)
             Spacer(Modifier.height(unit * 2f))
         }
     }
+}
+
+@Composable
+private fun ActionRow(text: String, onClick: () -> Unit) {
+    LightText(
+        text = text,
+        variant = LightTextVariant.Copy,
+        modifier = Modifier
+            .fillMaxWidth()
+            .lightClickable(onClick = onClick)
+            .padding(vertical = 0.75f.gridUnitsAsDp()),
+    )
 }
 
 @Composable
@@ -234,7 +251,7 @@ private fun StatusLine(text: String) {
     val unit = 1f.gridUnitsAsDp()
     LightText(
         text = text,
-        variant = LightTextVariant.Copy,
+        variant = LightTextVariant.Detail,
         modifier = Modifier.padding(end = unit, bottom = unit * 0.5f),
     )
 }

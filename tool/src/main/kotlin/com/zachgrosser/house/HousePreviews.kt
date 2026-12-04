@@ -88,7 +88,7 @@ private val SAMPLE_ROWS = listOf(
     ShortcutRow(Shortcut("switch.porch", "Porch light"), state = "off", busy = true),
     ShortcutRow(Shortcut("cover.garage_door", "Garage door"), state = "closed"),
     ShortcutRow(Shortcut("scene.movie_night", "Movie night"), state = "2026-10-15T20:01:00+00:00"),
-    ShortcutRow(Shortcut("script.goodnight", "Goodnight"), state = "off"),
+    ShortcutRow(Shortcut("script.goodnight", "Goodnight"), state = "off", done = true),
     ShortcutRow(Shortcut("fan.office", "Office fan"), state = "unavailable"),
 )
 

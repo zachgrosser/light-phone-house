@@ -75,8 +75,8 @@ class ModelsTest {
         assertEquals(Status("Off", isOn = false), statusOf(EntityKind.Switch, "off"))
         assertEquals(Status.Unavailable, statusOf(EntityKind.Fan, "unavailable"))
         assertEquals(Status("Closed"), statusOf(EntityKind.Cover, "closed"))
-        assertEquals(Status("Run"), statusOf(EntityKind.Scene, "unknown"))
-        assertEquals(Status("Press"), statusOf(EntityKind.Button, "unavailable"))
+        assertEquals(Status("Run", isAction = true), statusOf(EntityKind.Scene, "unknown"))
+        assertEquals(Status("Press", isAction = true), statusOf(EntityKind.Button, "unavailable"))
     }
 
     @Test

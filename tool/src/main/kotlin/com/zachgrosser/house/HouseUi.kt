@@ -74,6 +74,7 @@ fun ListRow(
     title: String,
     onClick: (() -> Unit)?,
     detail: String? = null,
+    dimmed: Boolean = false,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val unit = 1f.gridUnitsAsDp()
@@ -85,7 +86,7 @@ fun ListRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            LightText(text = title, variant = LightTextVariant.Copy, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            LightText(text = title, variant = LightTextVariant.Copy, lighten = dimmed, maxLines = 2, overflow = TextOverflow.Ellipsis)
             detail?.let {
                 LightText(text = it, variant = LightTextVariant.Detail, lighten = true, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -99,15 +100,18 @@ fun ListRow(
 }
 
 @Composable
-fun StatusView(status: Status?, busy: Boolean) {
+fun StatusView(status: Status?, busy: Boolean, done: Boolean = false) {
     when {
         busy -> LightText(text = "…", variant = LightTextVariant.Copy, lighten = true)
+        done -> LightText(text = "Done", variant = LightTextVariant.Copy)
         status == null -> LightText(text = "–", variant = LightTextVariant.Copy, lighten = true)
         status.isOn != null -> LightIcon(
             icon = if (status.isOn) LightIcons.TOGGLE_STATE_ON else LightIcons.TOGGLE_STATE_OFF,
             contentDescription = status.label,
         )
-        else -> LightText(text = status.label, variant = LightTextVariant.Detail, lighten = status == Status.Unavailable)
+        // Scenes and scripts just run, and offline devices are dimmed instead.
+        status.isAction || status == Status.Unavailable -> Unit
+        else -> LightText(text = status.label, variant = LightTextVariant.Copy)
     }
 }
 

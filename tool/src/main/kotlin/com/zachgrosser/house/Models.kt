@@ -43,7 +43,8 @@ data class Shortcut(val entityId: String, val name: String)
 
 data class ServiceCall(val domain: String, val service: String, val entityId: String)
 
-data class Status(val label: String, val isOn: Boolean? = null) {
+// isAction: scenes, scripts and buttons, which just run and have no state worth showing.
+data class Status(val label: String, val isOn: Boolean? = null, val isAction: Boolean = false) {
     companion object {
         val Unavailable = Status("Unavailable")
     }
@@ -66,8 +67,8 @@ fun statusOf(kind: EntityKind, state: String): Status {
             "closing" -> Status("Closing")
             else -> Status(state.replaceFirstChar { it.uppercaseChar() })
         }
-        EntityKind.Scene, EntityKind.Script -> Status("Run")
-        EntityKind.Button -> Status("Press")
+        EntityKind.Scene, EntityKind.Script -> Status("Run", isAction = true)
+        EntityKind.Button -> Status("Press", isAction = true)
     }
 }
 

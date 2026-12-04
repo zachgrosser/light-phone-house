@@ -26,16 +26,21 @@ import com.thelightphone.sdk.ui.LightTopBar
 import com.thelightphone.sdk.ui.LightTopBarCenter
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+private const val DONE_MILLIS = 2_000L
 
 data class ShortcutRow(
     val shortcut: Shortcut,
     // null until loaded, or if the entity is gone
     val state: String? = null,
     val busy: Boolean = false,
+    // Briefly true after a scene, script or button ran.
+    val done: Boolean = false,
 ) {
     val status: Status? get() = state?.let { s -> EntityKind.of(shortcut.entityId)?.let { statusOf(it, s) } }
 }
@@ -109,8 +114,13 @@ class HomeViewModel(private val store: HouseStore) : LightViewModel<Unit>() {
             api.call(call).fold(
                 onSuccess = { updated ->
                     val confirmed = updated ?: api.states(listOf(entityId)).getOrNull()?.get(entityId)
-                    setRow(entityId) { it.copy(busy = false, state = confirmed?.state ?: it.state) }
+                    val ran = row.status?.isAction == true
+                    setRow(entityId) { it.copy(busy = false, done = ran, state = confirmed?.state ?: it.state) }
                     _state.update { it.copy(message = null) }
+                    if (ran) {
+                        delay(DONE_MILLIS)
+                        setRow(entityId) { it.copy(done = false) }
+                    }
                 },
                 onFailure = { error ->
                     setRow(entityId) { it.copy(busy = false, state = before) }
@@ -190,7 +200,10 @@ internal fun HomeContent(
                     ListRow(
                         title = row.shortcut.name,
                         onClick = { onTap(row.shortcut.entityId) },
-                        trailing = { StatusView(row.status, busy = row.busy || (state.refreshing && row.state == null)) },
+                        dimmed = row.status == Status.Unavailable,
+                        trailing = {
+                            StatusView(row.status, busy = row.busy || (state.refreshing && row.state == null), done = row.done)
+                        },
                     )
                 }
             }
