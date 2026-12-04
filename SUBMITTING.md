@@ -27,4 +27,4 @@ Light builds tools from a public GitHub repo and reviews them before they go in 
 
 ## Listing text
 
-> House: a few shortcuts to your Home Assistant. Switch lights on and off, open blinds, run scenes and scripts. Connects directly to your own Home Assistant. No ads or tracking. Not affiliated with Home Assistant.
+> House: a few shortcuts to your Home Assistant. Switch lights on and off, open blinds, set the thermostat, run scenes and scripts. Connects directly to your own Home Assistant. No ads or tracking. Not affiliated with Home Assistant.

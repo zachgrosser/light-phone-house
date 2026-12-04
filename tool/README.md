@@ -30,7 +30,7 @@ Both are typed with Light's keyboard. On phones with Light's new system keyboard
 read -rs "TOKEN?Token: " && qrencode -t ansiutf8 "http://homeassistant.local:8123 $TOKEN"; unset TOKEN
 ```
 
-Then scan it in Settings → Scan access token.
+Then scan it in Settings → Scan token from a QR code.
 
 Plain `http://` works because House uses Light's `cleartext-http` option. Self-signed https certificates aren't supported yet.
 

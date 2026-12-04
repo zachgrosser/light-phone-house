@@ -1,6 +1,6 @@
 # House
 
-House is a small Light Phone tool for Home Assistant. Pick a few lights, switches, scenes or scripts and they show up as a simple list you can tap. It's not meant to replace the Home Assistant app, just to cover the handful of things you reach for most.
+House is a small Light Phone tool for Home Assistant. Pick a few lights, switches, thermostats, scenes or scripts and they show up as a simple list you can tap. It's not meant to replace the Home Assistant app, just to cover the handful of things you reach for most.
 
 It talks only to your own Home Assistant. No ads, no tracking.
 

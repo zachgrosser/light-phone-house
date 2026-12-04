@@ -205,7 +205,7 @@ internal fun HomeContent(
                 !state.loaded -> Unit
                 !state.connected -> {
                     Note(
-                        "Put a few Home Assistant shortcuts on your Light Phone: lights, switches, scenes and scripts.",
+                        "Put a few Home Assistant shortcuts on your Light Phone: lights, switches, thermostats, scenes and scripts.",
                     )
                     ListRow(title = "Connect to Home Assistant", onClick = onSettings, detail = "Address and access token")
                 }
