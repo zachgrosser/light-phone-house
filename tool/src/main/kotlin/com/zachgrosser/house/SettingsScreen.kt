@@ -206,7 +206,7 @@ internal fun SettingsContent(
             LightTextField(
                 label = "Address",
                 value = state.address.orEmpty(),
-                placeholder = "homeassistant.local",
+                placeholder = "Not set",
                 onClick = onEditAddress,
                 modifier = Modifier.padding(end = unit),
             )
