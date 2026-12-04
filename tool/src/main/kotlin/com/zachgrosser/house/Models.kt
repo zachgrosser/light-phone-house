@@ -1,12 +1,16 @@
 package com.zachgrosser.house
 
 import java.net.URI
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToLong
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 
 // No Android classes in here, so it can all be unit tested.
 
@@ -16,6 +20,7 @@ enum class EntityKind(val heading: String, val domains: Set<String>) {
     Switch("Switches", setOf("switch")),
     Fan("Fans", setOf("fan")),
     Cover("Blinds and garage doors", setOf("cover")),
+    Climate("Thermostats", setOf("climate")),
     Toggle("Toggles", setOf("input_boolean")),
     Scene("Scenes", setOf("scene")),
     Script("Scripts", setOf("script")),
@@ -34,6 +39,7 @@ data class Entity(
     val state: String,
     val name: String,
     val memberCount: Int? = null,
+    val climate: Climate? = null,
 ) {
     val kind: EntityKind? get() = EntityKind.of(id)
 }
@@ -41,7 +47,12 @@ data class Entity(
 @Serializable
 data class Shortcut(val entityId: String, val name: String)
 
-data class ServiceCall(val domain: String, val service: String, val entityId: String)
+data class ServiceCall(
+    val domain: String,
+    val service: String,
+    val entityId: String,
+    val data: Map<String, JsonPrimitive> = emptyMap(),
+)
 
 // isAction: scenes, scripts and buttons, which just run and have no state worth showing.
 data class Status(val label: String, val isOn: Boolean? = null, val isAction: Boolean = false) {
@@ -50,9 +61,9 @@ data class Status(val label: String, val isOn: Boolean? = null, val isAction: Bo
     }
 }
 
-private val UNAVAILABLE_STATES = setOf("unavailable", "unknown")
+internal val UNAVAILABLE_STATES = setOf("unavailable", "unknown")
 
-fun statusOf(kind: EntityKind, state: String): Status {
+fun statusOf(kind: EntityKind, state: String, climate: Climate? = null): Status {
     if (state in UNAVAILABLE_STATES && kind !in ACTION_KINDS) return Status.Unavailable
     return when (kind) {
         EntityKind.Light, EntityKind.Switch, EntityKind.Fan, EntityKind.Toggle -> when (state) {
@@ -66,6 +77,11 @@ fun statusOf(kind: EntityKind, state: String): Status {
             "opening" -> Status("Opening")
             "closing" -> Status("Closing")
             else -> Status(state.replaceFirstChar { it.uppercaseChar() })
+        }
+        EntityKind.Climate -> when {
+            state == "off" -> Status("Off")
+            climate?.current != null -> Status(formatTemperature(climate.current))
+            else -> Status(modeLabel(state))
         }
         EntityKind.Scene, EntityKind.Script -> Status("Run", isAction = true)
         EntityKind.Button -> Status("Press", isAction = true)
@@ -86,6 +102,8 @@ fun tapAction(entityId: String, state: String): ServiceCall? {
         EntityKind.Cover -> if (state == "open" || state == "opening") "close_cover" else "open_cover"
         EntityKind.Scene, EntityKind.Script -> "turn_on"
         EntityKind.Button -> "press"
+        // Thermostats open their own screen instead.
+        EntityKind.Climate -> return null
     }
     return ServiceCall(domain, service, entityId)
 }
@@ -118,7 +136,8 @@ private fun parseEntity(obj: JsonObject): Entity? {
     val name = (attributes?.get("friendly_name") as? JsonPrimitive)?.contentOrNull?.trim()?.ifEmpty { null }
     // Groups list their members under "entity_id".
     val members = (attributes?.get("entity_id") as? JsonArray)?.size
-    return Entity(id = id, state = state, name = name ?: id, memberCount = members)
+    val climate = if (domainOf(id) == "climate") parseClimate(state, attributes) else null
+    return Entity(id = id, state = state, name = name ?: id, memberCount = members, climate = climate)
 }
 
 fun describe(entity: Entity): String? = entity.memberCount?.let { "Group of $it" }
@@ -160,3 +179,78 @@ fun parseSetupCode(text: String): SetupCode? {
     val token = parts.filter { it != address && TOKEN_PATTERN.matches(it) }.maxByOrNull { it.length } ?: return null
     return SetupCode(address = address?.let(::normalizeAddress), token = token)
 }
+
+// Thermostats. Attribute names are Home Assistant's climate entity attributes.
+
+data class Climate(
+    val mode: String,
+    val modes: List<String> = emptyList(),
+    val current: Double? = null,
+    val target: Double? = null,
+    val targetLow: Double? = null,
+    val targetHigh: Double? = null,
+    val action: String? = null,
+    val min: Double? = null,
+    val max: Double? = null,
+    val step: Double? = null,
+) {
+    // heat_cool keeps a low and a high instead of one target.
+    val isRange: Boolean get() = target == null && targetLow != null && targetHigh != null
+}
+
+private fun parseClimate(state: String, attributes: JsonObject?): Climate {
+    fun number(key: String) = (attributes?.get(key) as? JsonPrimitive)?.doubleOrNull
+    fun text(key: String) = (attributes?.get(key) as? JsonPrimitive)?.contentOrNull
+    val modes = (attributes?.get("hvac_modes") as? JsonArray)
+        ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        .orEmpty()
+    return Climate(
+        mode = state,
+        modes = modes,
+        current = number("current_temperature"),
+        target = number("temperature"),
+        targetLow = number("target_temp_low"),
+        targetHigh = number("target_temp_high"),
+        action = text("hvac_action"),
+        min = number("min_temp"),
+        max = number("max_temp"),
+        step = number("target_temp_step"),
+    )
+}
+
+fun temperatureStep(climate: Climate, unit: String?): Double =
+    climate.step?.takeIf { it > 0 } ?: if (unit == "°F") 1.0 else 0.5
+
+// Moves by one step, snapped to the step so 21.3 goes to 21.5 rather than 21.8.
+fun nudgeTemperature(target: Double, up: Boolean, step: Double, min: Double?, max: Double?): Double {
+    val steps = target / step
+    val next = if (up) floor(steps + 1e-9) + 1 else ceil(steps - 1e-9) - 1
+    var value = next * step
+    if (min != null) value = value.coerceAtLeast(min)
+    if (max != null) value = value.coerceAtMost(max)
+    return (value * 100).roundToLong() / 100.0
+}
+
+fun formatTemperature(value: Double): String {
+    val tenths = (value * 10).roundToLong()
+    val text = if (tenths % 10 == 0L) (tenths / 10).toString() else (tenths / 10.0).toString()
+    return "$text°"
+}
+
+fun modeLabel(mode: String): String = when (mode) {
+    "heat_cool" -> "Heat/Cool"
+    "fan_only" -> "Fan only"
+    else -> mode.replace('_', ' ').replaceFirstChar { it.uppercaseChar() }
+}
+
+// hvac_action: heating, cooling, idle, off, drying, fan, preheating, defrosting.
+fun actionLabel(action: String?): String? = action
+    ?.takeIf { it.isNotBlank() && it != "off" }
+    ?.replace('_', ' ')
+    ?.replaceFirstChar { it.uppercaseChar() }
+
+fun setTemperatureCall(entityId: String, temperature: Double) =
+    ServiceCall("climate", "set_temperature", entityId, mapOf("temperature" to JsonPrimitive(temperature)))
+
+fun setModeCall(entityId: String, mode: String) =
+    ServiceCall("climate", "set_hvac_mode", entityId, mapOf("hvac_mode" to JsonPrimitive(mode)))

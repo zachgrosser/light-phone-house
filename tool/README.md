@@ -2,7 +2,7 @@
 
 A few Home Assistant shortcuts on the Light Phone.
 
-- The main screen lists the shortcuts you picked. Tap one to switch it on or off, open or close it, or run it.
+- The main screen lists the shortcuts you picked. Tap one to switch it on or off, open or close it, or run it. Thermostats show the room temperature; tap one to change its temperature or mode.
 - **EDIT** lists everything House can control in your Home Assistant. Tick what you want.
 - **Settings** is where you enter your Home Assistant address and access token.
 
@@ -14,8 +14,9 @@ A few Home Assistant shortcuts on the Light Phone.
 | Blinds, garage doors | `cover` | open ↔ close |
 | Scenes, scripts | `scene`, `script` | run |
 | Buttons | `button`, `input_button` | press |
+| Thermostats | `climate` | opens a screen with up, down and mode |
 
-Locks and alarms are left out on purpose, since a mistaken tap shouldn't unlock a door. Thermostats, media and sensors are left out to keep House simple. If you need any of those, make a scene or script in Home Assistant and add that to House.
+Locks and alarms are left out on purpose, since a mistaken tap shouldn't unlock a door. Media and sensors are left out to keep House simple. If you need any of those, make a scene or script in Home Assistant and add that to House.
 
 ## Setting it up
 
@@ -39,6 +40,7 @@ Plain `http://` works because House uses Light's `cleartext-http` option. Self-s
 |---|---|
 | `HomeScreen.kt` | Main screen and tapping shortcuts |
 | `PickerScreen.kt` | EDIT |
+| `ThermostatScreen.kt` | A thermostat's temperature and mode |
 | `SettingsScreen.kt` | Settings and About |
 | `InputScreens.kt` | QR scanning |
 | `HomeAssistantApi.kt` | Talking to Home Assistant |
@@ -49,10 +51,10 @@ Plain `http://` works because House uses Light's `cleartext-http` option. Self-s
 
 House uses Home Assistant's [REST API](https://developers.home-assistant.io/docs/api/rest/):
 
-- `GET /api/config` to check the connection
+- `GET /api/config` to check the connection, and for the temperature unit
 - `GET /api/states` for EDIT
 - `GET /api/states/<id>` for each shortcut on the main screen
-- `POST /api/services/<domain>/<service>` when you tap
+- `POST /api/services/<domain>/<service>` when you tap. For thermostats that's `climate/set_temperature` (sent a second after your last tap on up or down) and `climate/set_hvac_mode`.
 
 It doesn't connect to anything else.
 

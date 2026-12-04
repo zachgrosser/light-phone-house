@@ -48,7 +48,7 @@ fun errorMessage(error: Throwable): String = when (error) {
     else -> "Something went wrong talking to Home Assistant."
 }
 
-data class ServerInfo(val locationName: String?, val version: String?)
+data class ServerInfo(val locationName: String?, val version: String?, val temperatureUnit: String? = null)
 
 class HomeAssistantApi(private val address: String, private val token: String) {
 
@@ -59,6 +59,7 @@ class HomeAssistantApi(private val address: String, private val token: String) {
         ServerInfo(
             locationName = (config?.get("location_name") as? JsonPrimitive)?.contentOrNull,
             version = (config?.get("version") as? JsonPrimitive)?.contentOrNull,
+            temperatureUnit = ((config?.get("unit_system") as? JsonObject)?.get("temperature") as? JsonPrimitive)?.contentOrNull,
         )
     }
 
@@ -87,7 +88,12 @@ class HomeAssistantApi(private val address: String, private val token: String) {
         val response = client.post("$address/api/services/${call.domain}/${call.service}") {
             authorize()
             contentType(ContentType.Application.Json)
-            setBody(buildJsonObject { put("entity_id", call.entityId) }.toString())
+            setBody(
+                buildJsonObject {
+                    put("entity_id", call.entityId)
+                    call.data.forEach { (key, value) -> put(key, value) }
+                }.toString(),
+            )
         }
         if (response.status == HttpStatusCode.NotFound) throw EntityMissingException(call.entityId)
         checkStatus(response)

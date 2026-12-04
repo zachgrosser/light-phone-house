@@ -2,7 +2,10 @@ package com.zachgrosser.house
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonPrimitive
 
 class ModelsTest {
 
@@ -152,5 +155,103 @@ class ModelsTest {
         assertNull(parseSetupCode("https://example.com"))
         assertNull(parseSetupCode("hello"))
         assertNull(parseSetupCode(""))
+    }
+
+    private val thermostat = """
+        {"entity_id": "climate.hall", "state": "heat",
+         "attributes": {"friendly_name": "Hall", "hvac_modes": ["off", "heat", "cool", "heat_cool"],
+           "current_temperature": 20.5, "temperature": 21, "hvac_action": "heating",
+           "min_temp": 7, "max_temp": 35, "target_temp_step": 0.5}}
+    """.trimIndent()
+
+    @Test
+    fun `parses a thermostat`() {
+        val climate = parseStates(thermostat).single().climate
+        assertEquals(
+            Climate(
+                mode = "heat",
+                modes = listOf("off", "heat", "cool", "heat_cool"),
+                current = 20.5,
+                target = 21.0,
+                action = "heating",
+                min = 7.0,
+                max = 35.0,
+                step = 0.5,
+            ),
+            climate,
+        )
+        assertFalse(climate!!.isRange)
+        assertNull(parseStates("""{"entity_id": "light.a", "state": "on"}""").single().climate)
+    }
+
+    @Test
+    fun `a heat_cool thermostat has a range instead of one target`() {
+        val body = """
+            {"entity_id": "climate.hall", "state": "heat_cool",
+             "attributes": {"temperature": null, "target_temp_low": 19, "target_temp_high": 24}}
+        """.trimIndent()
+        val climate = parseStates(body).single().climate!!
+        assertTrue(climate.isRange)
+        assertEquals(19.0, climate.targetLow)
+        assertEquals(24.0, climate.targetHigh)
+    }
+
+    @Test
+    fun `thermostat rows show the room temperature, or Off`() {
+        val climate = Climate(mode = "heat", current = 20.5, target = 21.0)
+        assertEquals(Status("20.5°"), statusOf(EntityKind.Climate, "heat", climate))
+        assertEquals(Status("Off"), statusOf(EntityKind.Climate, "off", climate.copy(mode = "off")))
+        assertEquals(Status("Cool"), statusOf(EntityKind.Climate, "cool", Climate(mode = "cool")))
+        assertEquals(Status.Unavailable, statusOf(EntityKind.Climate, "unavailable", null))
+    }
+
+    @Test
+    fun `tapping a thermostat row doesn't call anything`() {
+        assertEquals(EntityKind.Climate, EntityKind.of("climate.hall"))
+        assertNull(tapAction("climate.hall", "heat"))
+    }
+
+    @Test
+    fun `temperature steps`() {
+        assertEquals(0.5, temperatureStep(Climate("heat", step = 0.5), unit = "°F"))
+        assertEquals(1.0, temperatureStep(Climate("heat"), unit = "°F"))
+        assertEquals(0.5, temperatureStep(Climate("heat"), unit = "°C"))
+        assertEquals(0.5, temperatureStep(Climate("heat"), unit = null))
+    }
+
+    @Test
+    fun `nudging moves one step, snaps to the step and stays in range`() {
+        assertEquals(21.5, nudgeTemperature(21.0, up = true, step = 0.5, min = 7.0, max = 35.0))
+        assertEquals(20.5, nudgeTemperature(21.0, up = false, step = 0.5, min = 7.0, max = 35.0))
+        assertEquals(21.5, nudgeTemperature(21.3, up = true, step = 0.5, min = null, max = null))
+        assertEquals(21.0, nudgeTemperature(21.3, up = false, step = 0.5, min = null, max = null))
+        assertEquals(35.0, nudgeTemperature(35.0, up = true, step = 0.5, min = 7.0, max = 35.0))
+        assertEquals(7.0, nudgeTemperature(7.0, up = false, step = 0.5, min = 7.0, max = 35.0))
+        assertEquals(70.0, nudgeTemperature(69.0, up = true, step = 1.0, min = 45.0, max = 95.0))
+        assertEquals(21.2, nudgeTemperature(21.1, up = true, step = 0.1, min = null, max = null))
+    }
+
+    @Test
+    fun `temperatures and labels`() {
+        assertEquals("21°", formatTemperature(21.0))
+        assertEquals("20.5°", formatTemperature(20.5))
+        assertEquals("72°", formatTemperature(72.0))
+        assertEquals("HEAT/COOL", modeLabel("heat_cool").uppercase())
+        assertEquals("Fan only", modeLabel("fan_only"))
+        assertEquals("Heating", actionLabel("heating"))
+        assertNull(actionLabel("off"))
+        assertNull(actionLabel(null))
+    }
+
+    @Test
+    fun `thermostat service calls carry their value`() {
+        assertEquals(
+            ServiceCall("climate", "set_temperature", "climate.hall", mapOf("temperature" to JsonPrimitive(21.5))),
+            setTemperatureCall("climate.hall", 21.5),
+        )
+        assertEquals(
+            ServiceCall("climate", "set_hvac_mode", "climate.hall", mapOf("hvac_mode" to JsonPrimitive("cool"))),
+            setModeCall("climate.hall", "cool"),
+        )
     }
 }

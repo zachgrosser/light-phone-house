@@ -41,8 +41,9 @@ data class ShortcutRow(
     val busy: Boolean = false,
     // Briefly true after a scene, script or button ran.
     val done: Boolean = false,
+    val climate: Climate? = null,
 ) {
-    val status: Status? get() = state?.let { s -> EntityKind.of(shortcut.entityId)?.let { statusOf(it, s) } }
+    val status: Status? get() = state?.let { s -> EntityKind.of(shortcut.entityId)?.let { statusOf(it, s, climate) } }
 }
 
 data class HomeState(
@@ -75,7 +76,10 @@ class HomeViewModel(private val store: HouseStore) : LightViewModel<Unit>() {
             _state.value = HomeState(
                 loaded = true,
                 connected = settings.isConnected,
-                rows = settings.shortcuts.map { ShortcutRow(it, state = previous[it.entityId]?.state) },
+                rows = settings.shortcuts.map {
+                    val before = previous[it.entityId]
+                    ShortcutRow(it, state = before?.state, climate = before?.climate)
+                },
                 refreshing = settings.isConnected && settings.shortcuts.isNotEmpty(),
             )
             refreshStates()
@@ -90,7 +94,10 @@ class HomeViewModel(private val store: HouseStore) : LightViewModel<Unit>() {
             onSuccess = { states ->
                 _state.update { current ->
                     current.copy(
-                        rows = current.rows.map { row -> row.copy(state = states[row.shortcut.entityId]?.state) },
+                        rows = current.rows.map { row ->
+                            val entity = states[row.shortcut.entityId]
+                            row.copy(state = entity?.state, climate = entity?.climate)
+                        },
                         refreshing = false,
                         message = null,
                     )
@@ -151,7 +158,14 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
         HouseTheme {
             HomeContent(
                 state = state,
-                onTap = viewModel::tap,
+                onTap = { id ->
+                    val shortcut = state.rows.firstOrNull { it.shortcut.entityId == id }?.shortcut
+                    if (shortcut != null && EntityKind.of(id) == EntityKind.Climate) {
+                        navigateTo({ ThermostatScreen(it, shortcut) })
+                    } else {
+                        viewModel.tap(id)
+                    }
+                },
                 onRefresh = viewModel::reload,
                 onEdit = { navigateTo({ PickerScreen(it) }) },
                 onSettings = { navigateTo({ SettingsScreen(it) }) },
