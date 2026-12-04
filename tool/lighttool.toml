@@ -1,8 +1,8 @@
 [tool]
 id = "com.zachgrosser.house"
 label = "House"
-versionCode = 2
-versionName = "0.2.0"
+versionCode = 3
+versionName = "0.3.0"
 # INTERNET: talk to Home Assistant. CAMERA: scan the access token from a QR code.
 permissions = ["android.permission.INTERNET", "android.permission.CAMERA"]
 # cleartext-http: most Home Assistant setups are plain http on the home network
