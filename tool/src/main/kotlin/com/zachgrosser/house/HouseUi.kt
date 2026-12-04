@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import com.thelightphone.sdk.ui.LightBarButton
 import com.thelightphone.sdk.ui.LightIcon
 import com.thelightphone.sdk.ui.LightIcons
@@ -77,7 +78,7 @@ fun ListRow(
     dimmed: Boolean = false,
     trailing: @Composable (() -> Unit)? = null,
 ) {
-    val unit = 1f.gridUnitsAsDp()
+    val unit = 1.2f.gridUnitsAsDp()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -86,7 +87,13 @@ fun ListRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            LightText(text = title, variant = LightTextVariant.Copy, lighten = dimmed, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            LightText(
+                text = title,
+                variant = LightTextVariant.Copy,
+                lighten = dimmed, maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = 24.sp
+            )
             detail?.let {
                 LightText(text = it, variant = LightTextVariant.Detail, lighten = true, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }

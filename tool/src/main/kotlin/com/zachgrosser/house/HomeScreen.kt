@@ -31,9 +31,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.collections.listOf
 
 private const val DONE_MILLIS = 2_000L
-
 data class ShortcutRow(
     val shortcut: Shortcut,
     // null until loaded, or if the entity is gone
@@ -95,6 +95,8 @@ class HomeViewModel(private val store: HouseStore) : LightViewModel<Unit>() {
                 _state.update { current ->
                     current.copy(
                         rows = current.rows.map { row ->
+                            // A tap in flight owns its row; this reading may predate it.
+                            if (row.busy) return@map row
                             val entity = states[row.shortcut.entityId]
                             row.copy(state = entity?.state, climate = entity?.climate)
                         },
@@ -120,7 +122,7 @@ class HomeViewModel(private val store: HouseStore) : LightViewModel<Unit>() {
         viewModelScope.launch {
             api.call(call).fold(
                 onSuccess = { updated ->
-                    val confirmed = updated ?: api.states(listOf(entityId)).getOrNull()?.get(entityId)
+                    val confirmed = updated?.takeIf { it.state != before } ?: awaitChange(api, entityId, before, call)
                     val ran = row.status?.isAction == true
                     setRow(entityId) { it.copy(busy = false, done = ran, state = confirmed?.state ?: it.state) }
                     _state.update { it.copy(message = null) }
@@ -135,6 +137,18 @@ class HomeViewModel(private val store: HouseStore) : LightViewModel<Unit>() {
                 },
             )
         }
+    }
+
+    // Many devices (Zigbee, Z-Wave, Wi-Fi bulbs) report their new state a moment after the call
+    // returns, so an immediate read can still show the old state. Poll until it changes or we give up.
+    private suspend fun awaitChange(api: HomeAssistantApi, entityId: String, before: String, call: ServiceCall): Entity? {
+        var entity: Entity? = null
+        for (wait in listOf(0L, 200L, 500L, 1_000L, 1_800L)) {
+            delay(wait)
+            entity = api.states(listOf(entityId)).getOrNull()?.get(entityId) ?: entity
+            if (expectedState(call) == null || entity?.state != before) return entity
+        }
+        return entity
     }
 
     private fun setRow(entityId: String, change: (ShortcutRow) -> ShortcutRow) {
